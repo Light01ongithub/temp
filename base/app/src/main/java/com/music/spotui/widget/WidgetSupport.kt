@@ -96,13 +96,12 @@ internal object WidgetSupport {
         val app = context.applicationContext
         io.launch {
             val bmp = runCatching {
-                val stream = if (coverUrl.startsWith("http://") || coverUrl.startsWith("https://")) {
-                    http.newCall(Request.Builder().url(coverUrl).build()).execute().body.byteStream()
-                } else {
-                    app.contentResolver.openInputStream(Uri.parse(coverUrl))
-                }
-                stream?.use { s ->
+                fun decode(s: java.io.InputStream) =
                     BitmapFactory.decodeStream(s)?.let { Bitmap.createScaledBitmap(it, 160, 160, true) }
+                if (coverUrl.startsWith("http://") || coverUrl.startsWith("https://")) {
+                    http.newCall(Request.Builder().url(coverUrl).build()).execute().use { r -> r.body.byteStream().use(::decode) }
+                } else {
+                    app.contentResolver.openInputStream(Uri.parse(coverUrl))?.use(::decode)
                 }
             }.getOrNull()
 
