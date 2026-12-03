@@ -263,6 +263,13 @@ fun ImmersivePlayer(
     val tint by animateColorAsState(playerTintOf(tintPalette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "playerTint")
 
     var panel by rememberSaveable { mutableIntStateOf(Panel.NONE) }
+    val openLyricsRequested = com.music.spotui.ui.navigation.PlayerSheet.openLyrics.value
+    LaunchedEffect(openLyricsRequested) {
+        if (openLyricsRequested) {
+            panel = Panel.LYRICS
+            com.music.spotui.ui.navigation.PlayerSheet.openLyrics.value = false
+        }
+    }
     var showMenu by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }

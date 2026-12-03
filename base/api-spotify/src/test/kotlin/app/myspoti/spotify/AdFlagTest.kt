@@ -89,7 +89,7 @@ class AdFlagTest {
         waitFor("ad flag") { player.adPlaying.value }
         // The break ends and B plays, but that push is lost: only a read of the page says so.
         host.pageState = stateOf(track("B"))
-        waitFor("ad flag cleared", ms = 15_000) { !player.adPlaying.value }
+        waitFor("ad flag cleared", ms = 15_000) { !player.adPlaying.value && player.state.value?.item?.uri == "spotify:track:B" }
         assertEquals("spotify:track:B", player.state.value?.item?.uri)
     }
 }

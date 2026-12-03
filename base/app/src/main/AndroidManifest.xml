@@ -243,6 +243,19 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_now_playing_info" />
         </receiver>
+
+        <!-- Home screen widget: live synced lyrics with controls. -->
+        <receiver
+            android:name="com.music.spotui.widget.LyricsWidget"
+            android:exported="false"
+            android:label="@string/widget_lyrics_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lyrics_info" />
+        </receiver>
     </application>
 
 </manifest>

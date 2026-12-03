@@ -128,6 +128,13 @@ fun PlayerScreen(navController: NavController) {
     val titleScope = androidx.compose.runtime.rememberCoroutineScope()
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    val openLyricsRequested = com.music.spotui.ui.navigation.PlayerSheet.openLyrics.value
+    LaunchedEffect(openLyricsRequested) {
+        if (openLyricsRequested) {
+            showLyrics = true
+            com.music.spotui.ui.navigation.PlayerSheet.openLyrics.value = false
+        }
+    }
     var showSavedIn by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
