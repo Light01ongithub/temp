@@ -30,8 +30,10 @@ import kotlinx.coroutines.flow.drop
  */
 object PlayerSheet {
     val open = mutableStateOf(false)
+    val openLyrics = mutableStateOf(false)
 
     fun show() { open.value = true }
+    fun showLyrics() { openLyrics.value = true; open.value = true }
     fun close() { open.value = false }
 
     /** The mini player's top edge in the window (px), where the player rises from and goes back to. */

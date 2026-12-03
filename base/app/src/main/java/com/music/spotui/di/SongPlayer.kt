@@ -626,6 +626,15 @@ object SongPlayer {
             artist = artist,
             coverUrl = cover,
             playing = isPlaying() && !ad)
+        com.music.spotui.widget.LyricsWidget.show(Graph.app,
+            track = if (ad) null else song?.let(::lyricsTrack) ?: currentLyricsTrack(),
+            title = title,
+            artist = artist,
+            coverUrl = cover,
+            playing = isPlaying() && !ad,
+            buffering = isBuffering && !ad,
+            ad = ad,
+            positionMs = if (ad) 0L else getCurrentPosition())
     }
 
     /** The hidden songs ("Not interested") skipped in a row; one met twice means the list holds nothing else. */
@@ -2356,11 +2365,16 @@ object SongPlayer {
     private fun seekHeld(uri: String) = uri == seekUri && SystemClock.elapsedRealtime() < seekUntil
 
     fun seekTo(ms: Long) {
-        if (LocalPlayer.active.value) { LocalPlayer.seekTo(ms); return }
+        if (LocalPlayer.active.value) {
+            LocalPlayer.seekTo(ms)
+            com.music.spotui.widget.LyricsWidget.onPositionChanged(Graph.app, getCurrentPosition())
+            return
+        }
         cancelBurst()
         val now = SystemClock.elapsedRealtime()
         positionMs = ms
         positionAt = now
+        com.music.spotui.widget.LyricsWidget.onPositionChanged(Graph.app, ms)
         seekUri = _nowPlaying.value.uri
         seekTarget = ms
         seekAt = now

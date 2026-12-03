@@ -80,6 +80,10 @@ internal fun sessionCheck(answer: Result<Boolean>): SessionCheck = answer.fold(
  * The page comes to the front only to sign in, on Spotify's own login pages.
  */
 class MainActivity : AppCompatActivity() {
+    companion object {
+        const val EXTRA_OPEN_LYRICS = "app.myspoti.OPEN_LYRICS"
+    }
+
     private lateinit var root: FrameLayout
     private var signedIn by mutableStateOf(false)
     private var showingLogin by mutableStateOf(false)
@@ -625,6 +629,9 @@ class MainActivity : AppCompatActivity() {
     /** Spotify links (open.spotify.com/...) play their item; voice search plays its best match. */
     private fun handle(intent: Intent?) {
         intent ?: return
+        if (intent.getBooleanExtra(EXTRA_OPEN_LYRICS, false) && signedIn && !tv) {
+            com.music.spotui.ui.navigation.PlayerSheet.showLyrics()
+        }
         when (intent.action) {
             Intent.ACTION_VIEW -> {
                 val link = intent.data?.toString() ?: return

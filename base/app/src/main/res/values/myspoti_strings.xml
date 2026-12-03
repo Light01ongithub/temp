@@ -209,6 +209,13 @@
     <string name="beta_logs_share">Share</string>
     <string name="beta_logs_close">Close</string>
     <string name="widget_description">Now playing, with play and skip buttons</string>
+    <string name="widget_lyrics_label">Myspoti Lyrics</string>
+    <string name="widget_lyrics_description">Live synced lyrics for the current song, with playback controls</string>
+    <string name="widget_lyrics_empty">Play a song to see lyrics</string>
+    <string name="widget_lyrics_loading">Loading lyrics…</string>
+    <string name="widget_lyrics_none">No lyrics for this track</string>
+    <string name="widget_lyrics_instrumental">♪ • • •</string>
+    <string name="widget_lyrics_unsynced">Unsynced lyrics</string>
     <string name="widget_previous">Previous</string>
     <string name="widget_next">Next</string>
     <string name="widget_play_pause">Play or pause</string>
