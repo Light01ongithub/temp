@@ -232,6 +232,15 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     var view: WebView = createView()
 
     /**
+     * Separate sign-in WebView on the same [ProfileStore] profile, using the WebView's own
+     * Android user agent (without "; wv" or desktop Linux spoofing) and popup support so
+     * Google / Facebook / Apple OAuth flows work (following Orpheon's HiddenPageHost.signInView).
+     */
+    private var loginView: WebView? = null
+
+    private fun activeView(): WebView = loginView ?: view
+
+    /**
      * Builds the page view. Called once at startup, and again after a renderer crash: a WebView
      * whose renderer died can never be reused, and Android kills the process if one is used after
      * [onRenderProcessGone] returns false (see [rebuild]).
@@ -489,8 +498,9 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         main.removeCallbacks(drmWatch)
         val wasLoaded = loadAsked
         // Mid sign-in: the page comes back to the sign-in, not to an anonymous player in front of the user.
-        val wasLogin = _loginRequired.value || _loginLoad.value != LoginLoad.NONE
+        val wasLogin = loginView != null || _loginRequired.value || _loginLoad.value != LoginLoad.NONE
         val box = container
+        closeLoginView()
         box?.let { runCatching { it.removeView(view) } }
         (view as? AwakeWebView)?.releaseFromWindow()
         runCatching { view.stopLoading() }
@@ -506,7 +516,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         if (then != null) { then(); return@post }
         // The new view's first navigation can be lost while the browser side still settles after
         // the kill (seen: no page start for 4 s): the watchdog looks again after 1.5 s, not 4 s.
-        if (wasLogin) { loadAsked = wasLoaded; beginLoginLoad(); view.loadUrl(LOGIN_URL) }
+        if (wasLogin) { loadAsked = wasLoaded; beginLoginLoad(); openLoginView() }
         else if (wasLoaded) load(firstWatchMs = REBUILD_WATCH_MS) else view.loadUrl("about:blank")
     }
 
@@ -608,7 +618,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
      * Spotify's desktop player (reported: it flashed before the first screen). [attach] and
      * [openLogin] show it again.
      */
-    fun veil(on: Boolean) = main.post { view.alpha = if (on) 0f else 1f }
+    fun veil(on: Boolean) = main.post { activeView().alpha = if (on) 0f else 1f }
 
     /*
      * A player page that did not load (Spotify answering 504 to a reload, the network down at that
@@ -646,7 +656,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         main.removeCallbacks(retryPlayerPage)
         main.removeCallbacks(loadTimeout)
         beginLoginLoad()
-        view.loadUrl(LOGIN_URL)
+        openLoginView()
     }
 
     /** Signs out of Spotify in this WebView, then shows the login page. */
@@ -655,7 +665,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         // The profile stays, with no account in it: the next sign-in on it is read as whoever it is.
         accounts.update { it.signedOut(profile) }
         beginLoginLoad()
-        cleanSlate { view.loadUrl(LOGIN_URL) }
+        cleanSlate { openLoginView() }
     }
 
     /**
@@ -663,7 +673,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
      * a sign-in behind (the cookies and storage of a flow that never finished), and Spotify's page
      * answers "Oops! Something went wrong" to a flow it cannot match with its own state.
      */
-    fun retryLogin() = main.post { beginLoginLoad(); cleanSlate { view.loadUrl(LOGIN_URL) } }
+    fun retryLogin() = main.post { beginLoginLoad(); cleanSlate { openLoginView() } }
 
     /**
      * Before a report sent from the sign-in: what the page shows right now (its path, title, the
@@ -677,9 +687,9 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         val finish = { if (!finished) { finished = true; done() } }
         val url = _url.value
         Logbook.log("report asked from the sign-in: ${Logbook.noQuery(url).take(120)} load=${_loginLoad.value} steps=$loginSteps")
-        if (!isLoginPage(url) && !LoginLoad.isSpotifyAccounts(url)) { finish(); return@post }
+        if (loginView == null && !isLoginPage(url) && !LoginLoad.isSpotifyAccounts(url)) { finish(); return@post }
         main.postDelayed({ finish() }, 1_500)
-        view.evaluateJavascript(LOGIN_PAGE_STATE_JS) { answer ->
+        activeView().evaluateJavascript(LOGIN_PAGE_STATE_JS) { answer ->
             Logbook.log("sign-in page now: ${answer?.take(600)}")
             finish()
         }
@@ -692,6 +702,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
                 // state, and clearCache(true) also drops the disk cache (false kept it).
                 webStorage().deleteAllData()
                 view.clearCache(true)
+                loginView?.clearCache(true)
                 then()
             }
         }
@@ -741,7 +752,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         if (!multiProfile) return
         var name = ""
         accounts.update { list -> list.adding(System.currentTimeMillis()).also { name = it.second }.first }
-        moveTo(name) { loadAsked = true; beginLoginLoad(); view.loadUrl(LOGIN_URL) }
+        moveTo(name) { loadAsked = true; beginLoginLoad(); openLoginView() }
     }
 
     /**
@@ -795,6 +806,168 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     private var loginProbes = 0
     private var loginReloaded = false
 
+    private fun isLoginCompletedUrl(url: String): Boolean = url.startsWith(PLAYER_URL) && !isLoginPage(url)
+
+    private fun openLoginView() {
+        closeLoginView()
+        val lv = createLoginView()
+        loginView = lv
+        _loginRequired.value = true
+        container?.let { box -> if (lastVisible) attachView(box, lv, visible = true) }
+        lv.loadUrl(LOGIN_URL)
+    }
+
+    private fun closeLoginView() {
+        val lv = loginView ?: return
+        loginView = null
+        (lv.parent as? ViewGroup)?.removeView(lv)
+        (lv.context as? android.content.MutableContextWrapper)?.baseContext = context.applicationContext
+        runCatching { lv.stopLoading() }
+        runCatching { lv.destroy() }
+    }
+
+    private fun completeLogin(url: String) {
+        if (loginView == null) return
+        Logbook.log("sign-in completed: handing session to Web Player")
+        cookies().flush()
+        closeLoginView()
+        loadAsked = true
+        container?.let { box -> attachView(box, view, lastVisible) }
+        setLoginLoad(LoginLoad.NONE)
+        _loginRequired.value = false
+        _url.value = url
+        view.loadUrl(url)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createLoginView(): WebView =
+        WebView(android.content.MutableContextWrapper(if (lastVisible) container?.context ?: context.applicationContext else context.applicationContext)).apply {
+            useProfile(this)
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                javaScriptCanOpenWindowsAutomatically = true
+                setSupportMultipleWindows(true)
+                allowFileAccess = false
+                allowContentAccess = false
+                loadWithOverviewMode = true
+                useWideViewPort = true
+                // Native Android mobile UA without the "; wv" marker (matches Orpheon's clean sign-in
+                // WebView and avoids Google's embedded-WebView / mismatched desktop-UA rejection).
+                userAgentString = loginUserAgent(WebSettings.getDefaultUserAgent(context))
+            }
+            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+                androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
+            }
+            val web = this
+            cookies().apply {
+                setAcceptCookie(true)
+                setAcceptThirdPartyCookies(web, true)
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onCreateWindow(v: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
+                    val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                    val probe = WebView(v.context)
+                    useProfile(probe)
+                    probe.webViewClient = object : WebViewClient() {
+                        private var taken = false
+                        private fun take(u: String) {
+                            if (taken || v !== loginView) return
+                            taken = true
+                            probe.stopLoading()
+                            val parsed = runCatching { android.net.Uri.parse(u) }.getOrNull()
+                            if (isLoginCompletedUrl(u)) completeLogin(u)
+                            else if (parsed?.scheme == "https") v.loadUrl(u)
+                            probe.post { probe.destroy() }
+                        }
+
+                        override fun shouldOverrideUrlLoading(pv: WebView, request: WebResourceRequest): Boolean {
+                            take(request.url.toString())
+                            return true
+                        }
+
+                        override fun onPageStarted(pv: WebView, url: String, favicon: Bitmap?) {
+                            if (url != "about:blank") take(url)
+                        }
+                    }
+                    transport.webView = probe
+                    resultMsg.sendToTarget()
+                    return true
+                }
+            }
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
+                    if (v !== loginView) return true
+                    val target = request.url.toString()
+                    if (isLoginCompletedUrl(target)) {
+                        completeLogin(target)
+                        return true
+                    }
+                    val secure = request.url.scheme == "https"
+                    if (!secure) Logbook.log("sign-in navigation refused: ${request.url.scheme.orEmpty()}")
+                    return !secure
+                }
+
+                override fun onPageStarted(v: WebView, url: String, favicon: Bitmap?) {
+                    if (v !== loginView) return
+                    Logbook.log("sign-in start ${Logbook.noQuery(url).take(120)}")
+                    if (isLoginCompletedUrl(url)) {
+                        v.stopLoading()
+                        completeLogin(url)
+                        return
+                    }
+                    _url.value = url
+                    _loginRequired.value = true
+                    if (url.startsWith("https://accounts.spotify.com/")) {
+                        loginSteps++
+                        Logbook.log("login step #$loginSteps ${url.substringAfter("accounts.spotify.com").substringBefore('?').take(90)}")
+                    }
+                }
+
+                override fun onPageFinished(v: WebView, url: String) {
+                    if (v !== loginView) return
+                    Logbook.log("sign-in finished ${Logbook.noQuery(url).take(120)}")
+                    if (isLoginCompletedUrl(url)) {
+                        completeLogin(url)
+                        return
+                    }
+                    _url.value = url
+                    _loginRequired.value = true
+                    if (_loginLoad.value == LoginLoad.LOADING) {
+                        loginProbes = 0
+                        main.removeCallbacks(loginProbe)
+                        main.postDelayed(loginProbe, LoginLoad.FIRST_PROBE_MS)
+                    }
+                }
+
+                override fun onReceivedError(v: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                    if (v !== loginView) return
+                    if (request.isForMainFrame && _loginLoad.value != LoginLoad.NONE &&
+                        LoginLoad.isSpotifyAccounts(request.url.toString()) &&
+                        "ERR_ABORTED" !in error.description.toString()
+                    ) {
+                        loginFailed("load error ${error.errorCode}")
+                    }
+                }
+
+                override fun onReceivedHttpError(v: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                    if (v !== loginView) return
+                    if (request.isForMainFrame && _loginLoad.value != LoginLoad.NONE &&
+                        LoginLoad.isSpotifyAccounts(request.url.toString()) && response.statusCode >= 500
+                    ) {
+                        loginFailed("http ${response.statusCode}")
+                    }
+                }
+
+                override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    if (v !== loginView) return true
+                    Logbook.log("sign-in renderer gone (crashed=${detail.didCrash()}): reloading sign-in")
+                    openLoginView()
+                    return true
+                }
+            }
+        }
+
     /** The sign-in page was asked for: kept out of sight, with its clocks running, until it has content. */
     private fun beginLoginLoad() {
         loginProbes = 0
@@ -802,7 +975,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         main.removeCallbacks(loginProbe)
         main.removeCallbacks(loginTimeout)
         _loginLoad.value = LoginLoad.LOADING
-        view.alpha = 0f
+        activeView().alpha = 0f
         main.postDelayed(loginTimeout, LoginLoad.TIMEOUT_MS)
         Logbook.log("sign-in page: opening")
     }
@@ -811,7 +984,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         if (_loginLoad.value == state) return
         _loginLoad.value = state
         if (state != LoginLoad.LOADING) { main.removeCallbacks(loginProbe); main.removeCallbacks(loginTimeout) }
-        if (state == LoginLoad.SHOWN || state == LoginLoad.NONE) view.alpha = 1f
+        if (state == LoginLoad.SHOWN || state == LoginLoad.NONE) activeView().alpha = 1f
         if (state == LoginLoad.NONE) return
         Logbook.log("sign-in page: ${state.name.lowercase()}")
     }
@@ -819,17 +992,18 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     private fun loginFailed(what: String) {
         if (_loginLoad.value == LoginLoad.FAILED) return
         Logbook.log("sign-in page failed ($what)")
-        runCatching { view.stopLoading() }
-        view.alpha = 0f
+        runCatching { activeView().stopLoading() }
+        activeView().alpha = 0f
         setLoginLoad(LoginLoad.FAILED)
     }
 
     private val loginTimeout = Runnable {
         if (_loginLoad.value != LoginLoad.LOADING) return@Runnable
+        val target = activeView()
         // A page can show everything and still be "loading" (a stuck script or tracker): content decides.
-        view.evaluateJavascript(LoginLoad.PAINT_JS) { answer ->
+        target.evaluateJavascript(LoginLoad.PAINT_JS) { answer ->
             if (_loginLoad.value != LoginLoad.LOADING) return@evaluateJavascript
-            if (LoginLoad.painted(answer) && isLoginPage(view.url)) setLoginLoad(LoginLoad.SHOWN)
+            if (LoginLoad.painted(answer) && (target === loginView || isLoginPage(target.url))) setLoginLoad(LoginLoad.SHOWN)
             else loginFailed("no content after ${LoginLoad.TIMEOUT_MS / 1000} s")
         }
     }
@@ -837,7 +1011,8 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     /** Asks the page how much it shows; empty after its load finished means a page that did not run. */
     private val loginProbe: Runnable = Runnable {
         if (_loginLoad.value != LoginLoad.LOADING) return@Runnable
-        view.evaluateJavascript(LoginLoad.PAINT_JS) { answer ->
+        val target = activeView()
+        target.evaluateJavascript(LoginLoad.PAINT_JS) { answer ->
             if (_loginLoad.value != LoginLoad.LOADING) return@evaluateJavascript
             if (LoginLoad.painted(answer)) { setLoginLoad(LoginLoad.SHOWN); return@evaluateJavascript }
             when (LoginLoad.blank(++loginProbes, loginReloaded)) {
@@ -846,7 +1021,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
                     Logbook.log("sign-in page: finished but blank, loading it again")
                     loginReloaded = true
                     loginProbes = 0
-                    view.loadUrl(LOGIN_URL)
+                    target.loadUrl(LOGIN_URL)
                 }
                 LoginLoad.Blank.FAIL -> loginFailed("blank after a second load")
             }
@@ -887,32 +1062,40 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     fun attach(container: ViewGroup, visible: Boolean) = main.post {
         this.container = container
         lastVisible = visible
+        if (!visible) closeLoginView()
+        val target = activeView()
+        attachView(container, target, visible)
+        // Now in a window: a first navigation that never started gets another go. Not over a
+        // sign-in page being opened on a new view (another account's, or after a dead renderer).
+        if (target === view && loadAsked && _url.value.isEmpty() && pageStarts == 0 && _loginLoad.value == LoginLoad.NONE) view.loadUrl(playerRoot())
+    }
+
+    private fun attachView(container: ViewGroup, target: WebView, visible: Boolean) {
+        val other = if (target === view) loginView else view
+        if (other != null && other.parent === container) container.removeView(other)
         // A <select> (the birth month on Spotify's sign-up page) opens its list as a dialog, which
         // needs an Activity: shown, the page works on the activity's context; hidden, on the
         // application's again, so no activity is kept by a page that outlives them. Same page, no reload.
-        (view.context as? android.content.MutableContextWrapper)?.baseContext =
+        (target.context as? android.content.MutableContextWrapper)?.baseContext =
             if (visible) container.context else context.applicationContext
         // Re-added each time: addView converts the params to the container's own type
         // (assigning plain ViewGroup.LayoutParams to a FrameLayout child crashes on measure).
-        (view.parent as? ViewGroup)?.removeView(view)
+        (target.parent as? ViewGroup)?.removeView(target)
         val size = if (visible) ViewGroup.LayoutParams.MATCH_PARENT else 1
-        container.addView(view, ViewGroup.LayoutParams(size, size))
-        keepClearOfSystemBars(visible)
+        container.addView(target, ViewGroup.LayoutParams(size, size))
+        keepClearOfSystemBars(target, visible)
         // Still opening or failed, the sign-in page stays out of sight (the app's own screen covers it).
-        view.alpha = if (_loginLoad.value == LoginLoad.LOADING || _loginLoad.value == LoginLoad.FAILED) 0f else 1f
-        view.visibility = if (visible) View.VISIBLE else View.INVISIBLE
-        view.importantForAccessibility = if (visible) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        target.alpha = if (_loginLoad.value == LoginLoad.LOADING || _loginLoad.value == LoginLoad.FAILED) 0f else 1f
+        target.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+        target.importantForAccessibility = if (visible) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         // Typing in the login form needs touch focus, or the keyboard never opens.
-        view.isFocusable = visible
-        view.isFocusableInTouchMode = visible
-        view.descendantFocusability = if (visible) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        if (visible) view.requestFocus()
-        view.requestLayout()
+        target.isFocusable = visible
+        target.isFocusableInTouchMode = visible
+        target.descendantFocusability = if (visible) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        if (visible) target.requestFocus()
+        target.requestLayout()
         // Shown again after being hidden at 1 px: a page that was not told to redraw can stay white.
-        if (visible) view.postInvalidateOnAnimation()
-        // Now in a window: a first navigation that never started gets another go. Not over a
-        // sign-in page being opened on a new view (another account's, or after a dead renderer).
-        if (loadAsked && _url.value.isEmpty() && pageStarts == 0 && _loginLoad.value == LoginLoad.NONE) view.loadUrl(playerRoot())
+        if (visible) target.postInvalidateOnAnimation()
     }
 
     /**
@@ -920,8 +1103,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
      * (reported: Spotify's logo under the clock) and its form under the keyboard. Shown, the page
      * keeps clear of the system bars, the cutout and the keyboard; hidden, it takes no room.
      */
-    private fun keepClearOfSystemBars(visible: Boolean) {
-        val v = view
+    private fun keepClearOfSystemBars(v: WebView, visible: Boolean) {
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(v) { _, insets ->
             val lp = v.layoutParams as? ViewGroup.MarginLayoutParams
             if (lp != null) {
@@ -946,14 +1128,23 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         if (container !== from) return@post
         container = null
         lastVisible = false
-        (view.parent as? ViewGroup)?.removeView(view)
-        (view.context as? android.content.MutableContextWrapper)?.baseContext = context.applicationContext
+        for (v in listOfNotNull(view, loginView)) {
+            if (v.parent === from) from.removeView(v)
+            (v.context as? android.content.MutableContextWrapper)?.baseContext = context.applicationContext
+        }
     }
 
     /** Frees the page (data saver, low memory). [load] brings it back. */
-    fun unload() = main.post { loadAsked = false; view.loadUrl("about:blank") }
+    fun unload() = main.post { loadAsked = false; closeLoginView(); view.loadUrl("about:blank") }
 
     companion object {
+        /**
+         * Strips the WebView-only tokens ("; wv" and "Version/x.y") from the system default
+         * user agent so third-party OAuth pages see the device's real Mobile Chrome UA.
+         */
+        internal fun loginUserAgent(defaultUa: String): String = defaultUa
+            .replace(Regex(";\\s*wv(?=\\))"), "")
+            .replace(Regex("\\bVersion/\\d+\\.\\d+\\s+"), "")
         /** Logcat tag of the engine: `adb logcat -s Myspoti`. */
         const val LOG = "Myspoti"
         const val PLAYER_URL = "https://open.spotify.com/"
