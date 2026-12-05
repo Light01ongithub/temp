@@ -32,17 +32,6 @@ class LoginLoadTest {
         assertFalse(LoginLoad.isLoginUrl("https://evilfacebook.com/"))
     }
 
-    @Test fun `only a genuine secure player return finishes login`() {
-        assertTrue(LoginLoad.isPlayerReturn("https://open.spotify.com/"))
-        assertTrue(LoginLoad.isPlayerReturn("https://open.spotify.com/intl-en/"))
-        assertFalse(LoginLoad.isPlayerReturn("https://open.spotify.com/login"))
-        assertFalse(LoginLoad.isPlayerReturn("https://open.spotify.com.evil.example/"))
-        assertFalse(LoginLoad.isPlayerReturn("https://open.spotify.com@evil.example/"))
-        assertFalse(LoginLoad.isPlayerReturn("http://open.spotify.com/"))
-        assertFalse(LoginLoad.isPlayerReturn("https://open.spotify.com:444/"))
-        assertFalse(LoginLoad.isPlayerReturn(null))
-    }
-
     @Test fun `nothing and nonsense are not login pages`() {
         assertFalse(LoginLoad.isLoginUrl(null))
         assertFalse(LoginLoad.isLoginUrl(""))

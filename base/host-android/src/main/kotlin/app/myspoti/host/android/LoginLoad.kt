@@ -68,14 +68,6 @@ enum class LoginLoad {
             return host == "accounts.google.com" || host == "facebook.com" || host.endsWith(".facebook.com") || host == "appleid.apple.com"
         }
 
-        /** Only a genuine HTTPS player page can complete the top-level account flow. */
-        fun isPlayerReturn(url: String?): Boolean {
-            val uri = runCatching { java.net.URI(url ?: return false) }.getOrNull() ?: return false
-            return uri.scheme.equals("https", ignoreCase = true) &&
-                uri.host.equals("open.spotify.com", ignoreCase = true) &&
-                uri.userInfo == null && (uri.port == -1 || uri.port == 443) && !isLoginUrl(url)
-        }
-
         private fun hostOf(url: String?): String? =
             runCatching { java.net.URI((url ?: return null).substringBefore('#').substringBefore('?')).host?.lowercase() }.getOrNull()
     }
