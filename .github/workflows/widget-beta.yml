@@ -1,0 +1,33 @@
+name: Publish widget test beta
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/widget-beta.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify successful source build and publish debug APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_SHA: a1c610afafb3afd19be3941c9ef39c2e5f8632a7
+          BUILD_RUN: '47507232181'
+          TAG: 2.4.1-beta.3
+        run: |
+          set -euo pipefail
+          test "$(gh run view "$BUILD_RUN" --json conclusion --jq .conclusion)" = success
+          test "$(gh run view "$BUILD_RUN" --json headSha --jq .headSha)" = "$SOURCE_SHA"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite."
+            exit 1
+          fi
+          gh run download "$BUILD_RUN" --name myspoti-debug --dir apks
+          for apk in app-arm64-v8a-debug.apk app-armeabi-v7a-debug.apk app-universal-debug.apk; do
+            test -s "apks/$apk"
+          done
+          gh release create "$TAG" apks/*.apk --target "$SOURCE_SHA" --prerelease --title "2.4.1-beta.3 — Lyrics widget test build" --notes "Two-column 4x3 lyrics widget with larger cover art, progress and highlighted lyrics. Preserves compact layout. Debug APKs from successful CI run $BUILD_RUN. This is a test release, not a production-signed update. Internal APK version metadata is unchanged; debug signing certificates may differ from older builds. Physical-device testing pending. Source: $SOURCE_SHA."
