@@ -806,7 +806,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     private var loginProbes = 0
     private var loginReloaded = false
 
-    private fun isLoginCompletedUrl(url: String): Boolean = url.startsWith(PLAYER_URL) && !isLoginPage(url)
+    private fun isLoginCompletedUrl(url: String): Boolean = LoginLoad.isPlayerReturn(url)
 
     private fun openLoginView() {
         closeLoginView()
@@ -899,7 +899,8 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
                 override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                     if (v !== loginView) return true
                     val target = request.url.toString()
-                    if (isLoginCompletedUrl(target)) {
+                    // Subframes must never complete the top-level sign-in session.
+                    if (request.isForMainFrame && isLoginCompletedUrl(target)) {
                         completeLogin(target)
                         return true
                     }
@@ -952,6 +953,11 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
 
                 override fun onReceivedHttpError(v: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                     if (v !== loginView) return
+                    // Include failed account requests made by the page itself, not just navigation.
+                    // Do not record paths, request bodies, headers, email addresses or OTPs.
+                    if (LoginLoad.isSpotifyAccounts(request.url.toString()) && response.statusCode >= 400) {
+                        Logbook.log("sign-in account HTTP ${response.statusCode} mainFrame=${request.isForMainFrame}")
+                    }
                     if (request.isForMainFrame && _loginLoad.value != LoginLoad.NONE &&
                         LoginLoad.isSpotifyAccounts(request.url.toString()) && response.statusCode >= 500
                     ) {
@@ -1062,7 +1068,8 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     fun attach(container: ViewGroup, visible: Boolean) = main.post {
         this.container = container
         lastVisible = visible
-        if (!visible) closeLoginView()
+        // A transient hidden attachment must not discard an in-flight sign-in form.
+        // Explicit retry, sign-out and unload still dispose of the login WebView.
         val target = activeView()
         attachView(container, target, visible)
         // Now in a window: a first navigation that never started gets another go. Not over a

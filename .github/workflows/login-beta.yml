@@ -1,0 +1,61 @@
+name: Publish login test beta
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/login-beta.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: base
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-37.0 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest :host-android:testDebugUnitTest :extensions:test :api-spotify:test :host-cdp:test
+      - name: Build beta debug APKs
+        run: ./gradlew assembleDebug -PappVersionName=2.4.1-beta.4 -PappVersionCode=201
+      - uses: actions/upload-artifact@v7
+        with:
+          name: login-beta-apks
+          path: base/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: login-beta-apks
+          path: apks
+      - name: Publish tested debug beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          for apk in app-arm64-v8a-debug.apk app-armeabi-v7a-debug.apk app-universal-debug.apk; do
+            test -s "apks/$apk"
+          done
+          if gh release view 2.4.1-beta.4 >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite."
+            exit 1
+          fi
+          gh release create 2.4.1-beta.4 apks/*.apk --target "$SOURCE_SHA" --prerelease --title "2.4.1-beta.4 — Login reliability test" --notes "Preserves sign-in state and prevents premature completion from subframes. Adds privacy-conscious HTTP error diagnostics. Email OTP success is not yet verified on a phone. Google login settings and lyrics widget unchanged. Debug signing may differ from previous APKs."

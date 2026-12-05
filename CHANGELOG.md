@@ -2,6 +2,13 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 2.4.1-beta.4
+
+- Preserve the sign-in WebView across temporary UI detachment.
+- Prevent subframe navigation from prematurely completing sign-in; validate the HTTPS player return origin.
+- Record account HTTP failure status without request data for diagnosing email verification failures.
+- Email verification against Spotify still requires device testing; no change to Google login settings.
+
 ## 2.4.0
 
 - 🎧 **AutoMix**: two decks and a whole-song analysis mix the next song in on the beat, in both players, with a new engine that plans each transition: where the next song comes in, for how long and how the sound changes hands (you can turn it off in Settings). Next can do a real mix too (Settings: Cut, Quick mix or Real mix). Faster analysis, a faster start after leaving the app, a gentler tempo lock, and the speed coming back to normal slowly.
