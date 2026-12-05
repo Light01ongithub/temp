@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Bundle
 import android.os.PowerManager
 import android.view.View
 import android.widget.RemoteViews
@@ -25,7 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Resizable home screen widget (4x2 default): displays live synced lyrics for the active song
+ * Resizable home screen widget (4x3 default): displays live synced lyrics for the active song
  * alongside cover art, track info, and playback controls. Works on standard Android, MIUI, and
  * HyperOS launchers using [RemoteViews] and schedules line updates only while the screen is on.
  */
@@ -52,6 +53,12 @@ class LyricsWidget : AppWidgetProvider() {
             ensureLyricsFetched(app, snap.track)
         }
         ensureTicker(app)
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
+        super.onAppWidgetOptionsChanged(context, manager, appWidgetId, newOptions)
+        render(context.applicationContext, manager, intArrayOf(appWidgetId), SongPlayer.getCurrentPosition(), force = true)
+        ensureTicker(context.applicationContext)
     }
 
     override fun onDisabled(context: Context) {
@@ -98,6 +105,8 @@ class LyricsWidget : AppWidgetProvider() {
             val coverUrl: String?,
             val hasCoverBitmap: Boolean,
             val playing: Boolean,
+            val progressSecond: Long,
+            val durationMs: Long,
             val previous: String?,
             val current: String,
             val next: String?,
@@ -295,7 +304,7 @@ class LyricsWidget : AppWidgetProvider() {
                 val snap = currentSnapshot
                 val lyrics = currentLyrics
                 val isSynced = lyrics != null && lyrics.synced && lyrics.lines.any { it.timeMs > 0L }
-                if (!snap.playing || snap.buffering || snap.ad || !isSynced) {
+                if (!snap.playing || snap.buffering || snap.ad || (!isSynced && (snap.track?.durationMs ?: 0L) <= 0L)) {
                     unregisterScreenReceiverLocked(app)
                     return
                 }
@@ -322,7 +331,7 @@ class LyricsWidget : AppWidgetProvider() {
                             BUFFERING_POLL_MS
                         } else {
                             lines.nextChangeDelayMs?.let { (it + LINE_SETTLE_BUFFER_MS).coerceAtMost(MAX_TICK_MS) }
-                                ?: return@launch
+                                ?: if ((synchronized(stateLock) { currentSnapshot.track?.durationMs } ?: 0L) > pos) MAX_TICK_MS else return@launch
                         }
                         delay(waitMs)
                     }
@@ -360,6 +369,12 @@ class LyricsWidget : AppWidgetProvider() {
             runCatching { app.unregisterReceiver(receiver) }
         }
 
+        private fun formatTime(ms: Long): String {
+            val seconds = ms / 1000L
+            val minutes = seconds / 60L
+            return "$minutes:${(seconds % 60L).toString().padStart(2, '0')}"
+        }
+
         private fun render(
             context: Context,
             manager: AppWidgetManager,
@@ -392,12 +407,16 @@ class LyricsWidget : AppWidgetProvider() {
                 strings = strings,
             )
             val bmp = WidgetSupport.coverFor(snap.coverUrl)
+            val duration = snap.track?.durationMs?.coerceAtLeast(0L) ?: 0L
+            val elapsed = if (duration > 0L) positionMs.coerceIn(0L, duration) else 0L
             val rendered = RenderedKey(
                 title = snap.title,
                 artist = snap.artist,
                 coverUrl = snap.coverUrl,
                 hasCoverBitmap = bmp != null,
                 playing = snap.playing,
+                progressSecond = elapsed / 1000L,
+                durationMs = duration,
                 previous = lines.previous,
                 current = lines.current,
                 next = lines.next,
@@ -407,7 +426,21 @@ class LyricsWidget : AppWidgetProvider() {
                 lastRendered = rendered
             }
 
-            val views = RemoteViews(context.packageName, R.layout.widget_lyrics).apply {
+            // Keep the compact original for existing small placements and narrow launchers.
+            for ((wide, group) in ids.groupBy { id ->
+                val options = manager.getAppWidgetOptions(id)
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) >= 240 &&
+                    options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) >= 175
+            }) {
+            val layout = if (wide) R.layout.widget_lyrics_wide else R.layout.widget_lyrics
+            val views = RemoteViews(context.packageName, layout).apply {
+                if (wide) {
+                    setViewVisibility(R.id.widget_lyrics_progress_group, if (duration > 0L) View.VISIBLE else View.GONE)
+                    setProgressBar(R.id.widget_lyrics_progress, 1000,
+                        if (duration > 0L) (elapsed.toDouble() / duration * 1000).toInt() else 0, false)
+                    setTextViewText(R.id.widget_lyrics_elapsed, formatTime(elapsed))
+                    setTextViewText(R.id.widget_lyrics_duration, formatTime(duration))
+                }
                 setTextViewText(R.id.widget_lyrics_title, snap.title.ifBlank { context.getString(R.string.app_name) })
                 setTextViewText(R.id.widget_lyrics_artist, snap.artist)
                 setViewVisibility(R.id.widget_lyrics_artist, if (snap.artist.isBlank()) View.GONE else View.VISIBLE)
@@ -452,7 +485,8 @@ class LyricsWidget : AppWidgetProvider() {
                     setOnClickPendingIntent(R.id.widget_lyrics_root, it)
                 }
             }
-            manager.updateAppWidget(ids, views)
+            manager.updateAppWidget(group.toIntArray(), views)
+            }
             return lines
         }
     }
