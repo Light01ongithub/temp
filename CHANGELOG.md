@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 2.4.1-beta.5
+
+- Independent Live Queue home-screen widget with current track, progress, transport controls, upcoming tracks and queue actions.
+- Live Jam status and participants; open existing Jam controls, search and full queue from the widget.
+- Authentication and lyrics widget retained from beta.3; device testing pending.
+
 ## 2.4.0
 
 - 🎧 **AutoMix**: two decks and a whole-song analysis mix the next song in on the beat, in both players, with a new engine that plans each transition: where the next song comes in, for how long and how the sound changes hands (you can turn it off in Settings). Next can do a real mix too (Settings: Cut, Quick mix or Real mix). Faster analysis, a faster start after leaving the app, a gentler tempo lock, and the speed coming back to normal slowly.

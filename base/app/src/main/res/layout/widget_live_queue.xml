@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:padding="8dp" android:background="@drawable/widget_lyrics_shell">
+<LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/widget_lyrics_panel" android:padding="8dp">
+<ImageView android:id="@+id/live_cover" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitCenter" android:src="@mipmap/ic_launcher" android:contentDescription="@string/live_queue_cover"/>
+<TextView android:id="@+id/live_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Myspoti" android:textSize="13sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end" android:textStyle="bold"/>
+<TextView android:id="@+id/live_artist" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="11sp" android:textColor="#B9C4BD" android:maxLines="1" android:ellipsize="end"/>
+<ProgressBar android:id="@+id/live_progress" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="5dp" android:max="1000" android:progressTint="#35D976"/>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="horizontal">
+<ImageButton android:id="@+id/live_prev" android:layout_width="36dp" android:layout_height="40dp" android:src="@android:drawable/ic_media_previous" android:contentDescription="@string/live_queue_prev" android:background="@android:color/transparent" android:tint="#FFFFFF" android:scaleType="centerInside" android:padding="8dp"/>
+<ImageButton android:id="@+id/live_play" android:layout_width="36dp" android:layout_height="40dp" android:src="@android:drawable/ic_media_play" android:contentDescription="@string/live_queue_play" android:background="@android:color/transparent" android:tint="#FFFFFF" android:scaleType="centerInside" android:padding="8dp"/>
+<ImageButton android:id="@+id/live_next" android:layout_width="36dp" android:layout_height="40dp" android:src="@android:drawable/ic_media_next" android:contentDescription="@string/live_queue_next" android:background="@android:color/transparent" android:tint="#FFFFFF" android:scaleType="centerInside" android:padding="8dp"/>
+</LinearLayout>
+<TextView android:id="@+id/live_group" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/live_queue_solo" android:textSize="12sp" android:textColor="#53E88B" android:paddingTop="5dp" android:paddingBottom="5dp" android:maxLines="1"/>
+<TextView android:id="@+id/live_members" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="10sp" android:textColor="#B9C4BD" android:maxLines="2" android:ellipsize="end"/>
+</LinearLayout>
+<LinearLayout android:layout_width="0dp" android:layout_weight="2" android:layout_height="match_parent" android:orientation="vertical" android:layout_marginStart="8dp" android:padding="8dp" android:background="@drawable/widget_lyrics_panel">
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+<TextView android:id="@+id/live_heading" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/live_queue_label" android:textSize="15sp" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginEnd="6dp"/>
+<TextView android:id="@+id/live_count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="11sp" android:textColor="#B9C4BD" />
+</LinearLayout>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+<TextView android:id="@+id/live_upnext" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/live_queue_up_next" android:textSize="11sp" android:textColor="#B9C4BD" />
+<TextView android:id="@+id/live_add" android:layout_width="0dp" android:layout_weight="1" android:layout_height="32dp" android:gravity="end|center_vertical" android:text="@string/live_queue_add" android:textColor="#53E88B" android:textSize="12sp"/>
+</LinearLayout>
+<TextView android:id="@+id/live_empty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/live_queue_empty" android:textSize="12sp" android:textColor="#B9C4BD" />
+<LinearLayout android:id="@+id/live_rows" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical"/>
+<TextView android:id="@+id/live_more" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/live_queue_open" android:textSize="11sp" android:textColor="#53E88B" android:paddingTop="4dp" android:paddingBottom="4dp"/>
+</LinearLayout>
+</LinearLayout>

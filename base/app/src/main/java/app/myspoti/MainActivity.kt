@@ -82,6 +82,7 @@ internal fun sessionCheck(answer: Result<Boolean>): SessionCheck = answer.fold(
 class MainActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_OPEN_LYRICS = "app.myspoti.OPEN_LYRICS"
+        const val EXTRA_WIDGET_DESTINATION = "app.myspoti.WIDGET_DESTINATION"
     }
 
     private lateinit var root: FrameLayout
@@ -631,6 +632,9 @@ class MainActivity : AppCompatActivity() {
         intent ?: return
         if (intent.getBooleanExtra(EXTRA_OPEN_LYRICS, false) && signedIn && !tv) {
             com.music.spotui.ui.navigation.PlayerSheet.showLyrics()
+        }
+        if (signedIn && !tv) intent.getStringExtra(EXTRA_WIDGET_DESTINATION)?.takeIf { it in setOf("search", "queue", "jam") }?.let {
+            com.music.spotui.widget.QueueWidgetNavigation.destination.value = it
         }
         when (intent.action) {
             Intent.ACTION_VIEW -> {

@@ -626,6 +626,7 @@ object SongPlayer {
             artist = artist,
             coverUrl = cover,
             playing = isPlaying() && !ad)
+        com.music.spotui.widget.LiveQueueWidget.show(Graph.app, title, artist, cover, isPlaying() && !ad, if (ad) 0L else getDuration())
         com.music.spotui.widget.LyricsWidget.show(Graph.app,
             track = if (ad) null else song?.let(::lyricsTrack) ?: currentLyricsTrack(),
             title = title,

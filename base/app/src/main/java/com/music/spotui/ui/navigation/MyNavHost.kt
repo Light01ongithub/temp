@@ -61,6 +61,19 @@ fun MyNavHost(
     val immersiveState = androidx.compose.runtime.rememberUpdatedState(isImmersive())
     val reduceState = androidx.compose.runtime.rememberUpdatedState(com.music.spotui.ui.look.rememberReduceMotion())
 
+    val widgetDestination by com.music.spotui.widget.QueueWidgetNavigation.destination
+    var widgetJam by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(widgetDestination) {
+        val destination = widgetDestination ?: return@LaunchedEffect
+        com.music.spotui.widget.QueueWidgetNavigation.destination.value = null
+        PlayerSheet.close()
+        when (destination) {
+            "search" -> navHostController.navigate(Routes.Search.route) { launchSingleTop = true }
+            "queue" -> navHostController.navigate(Routes.Queue.route) { launchSingleTop = true }
+            "jam" -> widgetJam = true
+        }
+    }
+    if (widgetJam) com.music.spotui.ui.components.DevicesSheet { widgetJam = false }
     com.music.spotui.ui.components.ArtistChooserHost()
     NavHost(
         navController = navHostController,
